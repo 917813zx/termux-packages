@@ -1,0 +1,67 @@
+name: Build Android Studio Bootstrap
+
+on:
+  workflow_dispatch:
+    inputs:
+      architecture:
+        description: Android CPU architecture
+        required: true
+        type: choice
+        default: aarch64
+        options:
+          - aarch64
+          - arm
+          - x86_64
+          - i686
+
+permissions:
+  contents: write
+
+concurrency:
+  group: bootstrap-${{ inputs.architecture }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build bootstrap (${{ inputs.architecture }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Check out fork
+        uses: actions/checkout@v4
+
+      - name: Verify Android Studio package identifier
+        run: |
+          grep -Fx 'TERMUX_APP__PACKAGE_NAME="com.Android.Studio"' scripts/properties.sh
+
+      - name: Build bootstrap archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARCH="${{ inputs.architecture }}"
+          ./scripts/run-docker.sh ./scripts/build-bootstraps.sh --architectures "$ARCH" -f 2>&1 | tee bootstrap-build.log
+          test -s "bootstrap-${ARCH}.zip"
+          sha256sum "bootstrap-${ARCH}.zip" | tee SHA256SUMS
+
+      - name: Upload build files
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-studio-bootstrap-${{ inputs.architecture }}
+          path: |
+            bootstrap-${{ inputs.architecture }}.zip
+            SHA256SUMS
+            bootstrap-build.log
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="bootstrap-${{ inputs.architecture }}-${GITHUB_RUN_ID}"
+          gh release create "$TAG" \
+            "bootstrap-${{ inputs.architecture }}.zip" \
+            SHA256SUMS \
+            --title "Android Studio Bootstrap ${{ inputs.architecture }} (run ${GITHUB_RUN_NUMBER})" \
+            --notes "Bootstrap archive built from ${GITHUB_SHA} in 917813zx/termux-packages."
