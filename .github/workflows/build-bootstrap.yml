@@ -1,6 +1,13 @@
 name: Build Android Studio Bootstrap
 
 on:
+  push:
+    branches:
+      - master
+    paths:
+      - scripts/build-bootstraps.sh
+      - scripts/properties.sh
+      - .github/workflows/build-bootstrap.yml
   workflow_dispatch:
     inputs:
       architecture:
@@ -18,12 +25,12 @@ permissions:
   contents: write
 
 concurrency:
-  group: bootstrap-${{ inputs.architecture }}
+  group: bootstrap-${{ inputs.architecture || 'aarch64' }}
   cancel-in-progress: false
 
 jobs:
   build:
-    name: Build bootstrap (${{ inputs.architecture }})
+    name: Build bootstrap (${{ inputs.architecture || 'aarch64' }})
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -38,7 +45,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ARCH="${{ inputs.architecture }}"
+          ARCH="${{ inputs.architecture || 'aarch64' }}"
           ./scripts/run-docker.sh ./scripts/build-bootstraps.sh --architectures "$ARCH" -f 2>&1 | tee bootstrap-build.log
           test -s "bootstrap-${ARCH}.zip"
           sha256sum "bootstrap-${ARCH}.zip" | tee SHA256SUMS
@@ -46,9 +53,9 @@ jobs:
       - name: Upload build files
         uses: actions/upload-artifact@v4
         with:
-          name: android-studio-bootstrap-${{ inputs.architecture }}
+          name: android-studio-bootstrap-${{ inputs.architecture || 'aarch64' }}
           path: |
-            bootstrap-${{ inputs.architecture }}.zip
+            bootstrap-${{ inputs.architecture || 'aarch64' }}.zip
             SHA256SUMS
             bootstrap-build.log
           if-no-files-found: error
@@ -59,9 +66,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="bootstrap-${{ inputs.architecture }}-${GITHUB_RUN_ID}"
+          TAG="bootstrap-${{ inputs.architecture || 'aarch64' }}-${GITHUB_RUN_ID}"
           gh release create "$TAG" \
-            "bootstrap-${{ inputs.architecture }}.zip" \
+            "bootstrap-${{ inputs.architecture || 'aarch64' }}.zip" \
             SHA256SUMS \
-            --title "Android Studio Bootstrap ${{ inputs.architecture }} (run ${GITHUB_RUN_NUMBER})" \
+            --title "Android Studio Bootstrap ${{ inputs.architecture || 'aarch64' }} (run ${GITHUB_RUN_NUMBER})" \
             --notes "Bootstrap archive built from ${GITHUB_SHA} in 917813zx/termux-packages."
