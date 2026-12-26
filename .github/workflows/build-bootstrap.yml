@@ -42,6 +42,13 @@ jobs:
         run: |
           grep -Fx 'TERMUX_APP__PACKAGE_NAME="com.Android.Studio"' scripts/properties.sh
 
+      - name: Validate build scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash -n scripts/build-bootstraps.sh
+          python3 -m py_compile scripts/build/select-bootstrap-debs.py
+
       - name: Build bootstrap archive
         shell: bash
         run: |
