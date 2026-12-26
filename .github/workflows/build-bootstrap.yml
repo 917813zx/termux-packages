@@ -56,7 +56,11 @@ jobs:
         run: |
           set -euo pipefail
           ARCH="${{ inputs.architecture || 'aarch64' }}"
-          mkdir -p "$HOME/.termux-build"
+          mkdir -p "$HOME/.termux-build" .bootstrap-work
+          # The Docker builder writes into the bind-mounted checkout as a
+          # different UID on some runners. Pre-create only the retained-output
+          # directory and make it writable so the build trap can preserve it.
+          chmod 0777 .bootstrap-work
           TERMUX_DOCKER_RUN_EXTRA_ARGS="--volume $HOME/.termux-build:/home/builder/.termux-build" \
             ./scripts/run-docker.sh ./scripts/build-bootstraps.sh --architectures "$ARCH" -f 2>&1 | tee bootstrap-build.log
           test -s "output/bootstrap-${ARCH}.zip"
