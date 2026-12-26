@@ -50,22 +50,38 @@ jobs:
           ./scripts/run-docker.sh ./scripts/build-bootstraps.sh --architectures "$ARCH" -f 2>&1 | tee bootstrap-build.log
           test -s "output/bootstrap-${ARCH}.zip"
           cp -f "output/bootstrap-${ARCH}.zip" "bootstrap-${ARCH}.zip"
+          unzip -tq "bootstrap-${ARCH}.zip"
           sha256sum "bootstrap-${ARCH}.zip" | tee SHA256SUMS
 
-      - name: Collect generated files (also on failure)
+      - name: Collect generated bootstrap files
         if: always()
         shell: bash
         run: |
           set +e
           ARCH="${{ inputs.architecture || 'aarch64' }}"
-          if [ ! -s "bootstrap-${ARCH}.zip" ] && [ -s "output/bootstrap-${ARCH}.zip" ]; then
-            cp -f "output/bootstrap-${ARCH}.zip" "bootstrap-${ARCH}.zip"
+          ZIP="bootstrap-${ARCH}.zip"
+          OUTPUT_ZIP="output/bootstrap-${ARCH}.zip"
+
+          if [ ! -s "$ZIP" ] && [ -s "$OUTPUT_ZIP" ]; then
+            cp -f "$OUTPUT_ZIP" "$ZIP"
           fi
-          if [ -s "bootstrap-${ARCH}.zip" ]; then
-            sha256sum "bootstrap-${ARCH}.zip" > SHA256SUMS
+
+          # If the final move did not complete, recover the archive from the
+          # retained working directory under output/.
+          if [ ! -s "$ZIP" ]; then
+            CANDIDATE="$(find output -type f -name "$ZIP" -print -quit 2>/dev/null)"
+            if [ -n "$CANDIDATE" ] && [ -s "$CANDIDATE" ] && [ "$CANDIDATE" != "$OUTPUT_ZIP" ]; then
+              cp -f "$CANDIDATE" "$ZIP"
+            fi
           fi
-          echo "Preserved output directory:"
-          ls -lah output 2>/dev/null || true
+
+          if [ -s "$ZIP" ]; then
+            unzip -tq "$ZIP" || echo "ZIP validation failed; retaining the file for inspection."
+            sha256sum "$ZIP" > SHA256SUMS
+          fi
+
+          echo "Retained output files:"
+          find output -maxdepth 3 -type f -printf '%p (%s bytes)\\n' 2>/dev/null | head -200 || true
 
       - name: Upload build files
         if: always()
