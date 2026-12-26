@@ -27,7 +27,7 @@ permissions:
 
 concurrency:
   group: bootstrap-${{ inputs.architecture || 'aarch64' }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -47,6 +47,9 @@ jobs:
         run: |
           set -euo pipefail
           bash -n scripts/build-bootstraps.sh
+          bash -n packages/termux-tools/build.sh
+          grep -F 'export TERMUX_APP_PACKAGE="$TERMUX_APP__PACKAGE_NAME"' packages/termux-tools/build.sh
+          grep -F 'export TERMUX_PREFIX="$TERMUX__PREFIX"' packages/termux-tools/build.sh
           python3 -m py_compile scripts/build/select-bootstrap-debs.py
 
       - name: Build bootstrap archive

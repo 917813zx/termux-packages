@@ -23,6 +23,15 @@ TERMUX_PKG_DEPENDS="bzip2, coreutils, curl, dash, diffutils, findutils, gawk, gr
 TERMUX_PKG_RECOMMENDS="ed, dos2unix, inetutils, net-tools, patch, unzip"
 
 termux_step_pre_configure() {
+	# configure.ac uses these environment variables to bake paths into pkg,
+	# termux-setup-package-manager and the native termux-tools helpers.
+	# The build system's legacy aliases are shell variables, not exported
+	# environment variables, so explicitly export the fork-specific values.
+	export TERMUX_APP_PACKAGE="$TERMUX_APP__PACKAGE_NAME"
+	export TERMUX_BASE_DIR="$TERMUX__ROOTFS"
+	export TERMUX_CACHE_DIR="$TERMUX__CACHE_DIR"
+	export TERMUX_PREFIX="$TERMUX__PREFIX"
+	export TERMUX_ANDROID_HOME="$TERMUX__HOME"
 	autoreconf -vfi
 }
 
