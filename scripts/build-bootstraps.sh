@@ -148,9 +148,17 @@ extract_debs() {
 		echo "[!] termux-tools pkg does not reference the configured prefix '$TERMUX_PREFIX'." 1>&2
 		return 1
 	fi
-	if grep -Fq "/data/data/com.termux/files/usr" "$pkg_script" || \
-		grep -Fq "/data/user/0/com.termux/files/usr" "$pkg_script"; then
-		echo "[!] termux-tools pkg still contains a com.termux path; refusing to create a broken Bootstrap." 1>&2
+	local control_dir="$verify_dir/DEBIAN"
+	mkdir -p "$control_dir"
+	dpkg-deb -e "$termux_tools_deb" "$control_dir"
+	local preinst_script="$control_dir/preinst"
+	if [ -f "$preinst_script" ] && ! head -n 1 "$preinst_script" | grep -Fq "#!$TERMUX_PREFIX/bin/bash"; then
+		echo "[!] termux-tools preinst does not use the configured Bash path '$TERMUX_PREFIX/bin/bash'." 1>&2
+		return 1
+	fi
+	if grep -R -a -Fq "/data/data/com.termux/files/usr" "$verify_dir" || \
+		grep -R -a -Fq "/data/user/0/com.termux/files/usr" "$verify_dir"; then
+		echo "[!] termux-tools still contains a com.termux path; refusing to create a broken Bootstrap." 1>&2
 		return 1
 	fi
 	rm -rf "$verify_dir"
