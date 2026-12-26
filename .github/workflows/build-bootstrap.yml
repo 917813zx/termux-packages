@@ -48,7 +48,9 @@ jobs:
           set -euo pipefail
           ARCH="${{ inputs.architecture || 'aarch64' }}"
           ./scripts/run-docker.sh ./scripts/build-bootstraps.sh --architectures "$ARCH" -f 2>&1 | tee bootstrap-build.log
-          test -s "bootstrap-${ARCH}.zip"
+          test -s "output/bootstrap-${ARCH}.zip"
+          cp "output/bootstrap-${ARCH}.zip" "bootstrap-${ARCH}.zip"
+          unzip -tq "bootstrap-${ARCH}.zip"
           sha256sum "bootstrap-${ARCH}.zip" | tee SHA256SUMS
 
       - name: Upload build files
