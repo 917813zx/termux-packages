@@ -126,6 +126,35 @@ extract_debs() {
 	echo $'\n\n\n'"Selected runtime packages for '$package_arch':"
 	printf '  %s\n' "${selected_debs[@]}"
 
+	# Fail the bootstrap build if termux-tools embeds the upstream com.termux
+	# paths. Its pkg wrapper sources this absolute path at runtime.
+	local termux_tools_deb=""
+	for deb in "${selected_debs[@]}"; do
+		if [[ "$deb" == termux-tools_* ]]; then
+			termux_tools_deb="$TERMUX_BUILT_DEBS_DIRECTORY/$deb"
+			break
+		fi
+	done
+	if [ -z "$termux_tools_deb" ]; then
+		echo "[!] termux-tools is missing from the selected Bootstrap packages." 1>&2
+		return 1
+	fi
+	local verify_dir="$BOOTSTRAP_TMPDIR/verify-termux-tools-${package_arch}"
+	rm -rf "$verify_dir"
+	mkdir -p "$verify_dir"
+	dpkg-deb -x "$termux_tools_deb" "$verify_dir"
+	local pkg_script="$verify_dir${TERMUX_PREFIX}/bin/pkg"
+	if [ ! -f "$pkg_script" ] || ! grep -Fq "$TERMUX_PREFIX/bin/termux-setup-package-manager" "$pkg_script"; then
+		echo "[!] termux-tools pkg does not reference the configured prefix '$TERMUX_PREFIX'." 1>&2
+		return 1
+	fi
+	if grep -Fq "/data/data/com.termux/files/usr" "$pkg_script" || \
+		grep -Fq "/data/user/0/com.termux/files/usr" "$pkg_script"; then
+		echo "[!] termux-tools pkg still contains a com.termux path; refusing to create a broken Bootstrap." 1>&2
+		return 1
+	fi
+	rm -rf "$verify_dir"
+
 	for deb in "${selected_debs[@]}"; do
 
 		current_package_name="$(echo "$deb" | sed -E 's/^([^_]+).*/\1/' )"
