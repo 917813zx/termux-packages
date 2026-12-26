@@ -441,7 +441,7 @@ main() {
 		PACKAGES+=("bash") # Used by `termux-bootstrap-second-stage.sh`
 		PACKAGES+=("libbz2")
 		if ! ${BOOTSTRAP_ANDROID10_COMPATIBLE}; then
-			PACKAGES+=("command-not-found")
+			# command-not-found pulls Python and is intentionally left optional.
 		else
 			PACKAGES+=("proot")
 		fi
