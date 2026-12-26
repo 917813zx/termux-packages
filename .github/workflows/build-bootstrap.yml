@@ -26,7 +26,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: bootstrap-${{ inputs.architecture || 'aarch64' }}
+  group: bootstrap-${{ inputs.architecture || 'aarch64' }}-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:
