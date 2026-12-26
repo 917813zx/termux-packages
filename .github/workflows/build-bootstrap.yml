@@ -83,6 +83,15 @@ jobs:
           echo "Retained output files:"
           find output -maxdepth 3 -type f -printf '%p (%s bytes)\\n' 2>/dev/null | head -200 || true
 
+          # Archive all retained products into one safe-named file. Individual
+          # .deb filenames can contain ':' in Debian versions; upload-artifact
+          # rejects those paths, but filenames inside a tar archive are safe.
+          if [ -d output ]; then
+            tar -cf bootstrap-output.tar -C output .
+            echo "Created bootstrap-output.tar:"
+            ls -lh bootstrap-output.tar
+          fi
+
       - name: Upload build files
         if: always()
         uses: actions/upload-artifact@v4
@@ -92,7 +101,7 @@ jobs:
             bootstrap-${{ inputs.architecture || 'aarch64' }}.zip
             SHA256SUMS
             bootstrap-build.log
-            output/**
+            bootstrap-output.tar
           if-no-files-found: warn
           compression-level: 0
           retention-days: 30
