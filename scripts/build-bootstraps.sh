@@ -17,11 +17,7 @@ export TERMUX_SCRIPTDIR=$(realpath "$(dirname "$(realpath "$0")")/../")
 . "${TERMUX_SCRIPTDIR}"/scripts/properties.sh
 . "${TERMUX_SCRIPTDIR}"/scripts/build/termux_step_handle_buildarch.sh
 
-# Keep intermediate bootstrap files in the checked-out repository so CI can
-# upload and recover them even when a package build fails.
-BOOTSTRAP_WORKDIR="${BOOTSTRAP_WORKDIR:-${TERMUX_SCRIPTDIR}/.bootstrap-work}"
-mkdir -p "$BOOTSTRAP_WORKDIR"
-BOOTSTRAP_TMPDIR=$(mktemp -d "${BOOTSTRAP_WORKDIR}/bootstrap-tmp.XXXXXXXX")
+# Created inside output after package builds; kept for failure recovery.
 
 # By default, bootstrap archives are compatible with Android >=7.0
 # and <10.
@@ -250,7 +246,6 @@ create_bootstrap_archive() {
 		zip -r9 "${BOOTSTRAP_TMPDIR}/bootstrap-${1}.zip" ./*
 	)
 
-	mkdir -p "$TERMUX_BUILT_DEBS_DIRECTORY"
 	mv -f "${BOOTSTRAP_TMPDIR}/bootstrap-${1}.zip" "$TERMUX_BUILT_DEBS_DIRECTORY/"
 
 	echo "[*] Finished successfully (${1})."
@@ -275,11 +270,10 @@ build_bootstrap_trap() {
 	local build_bootstrap_trap_exit_code=$?
 	trap - EXIT
 
-	# Do not delete any build data here. The rootfs, extracted packages, and
-	# temporary ZIP are intentionally retained for debugging/recovery.
-	echo "[*] Preserving bootstrap working directory: $BOOTSTRAP_TMPDIR"
-	if [ -h "$TERMUX_BUILT_PACKAGES_DIRECTORY" ]; then
-		echo "[*] Preserving built-packages symlink: $TERMUX_BUILT_PACKAGES_DIRECTORY"
+	# Keep the intermediate rootfs, extracted packages, and partial ZIP.
+	# The output directory is collected by the GitHub Actions artifact step.
+	if [ -n "${BOOTSTRAP_TMPDIR:-}" ]; then
+		echo "[*] Preserving bootstrap work directory: $BOOTSTRAP_TMPDIR"
 	fi
 
 	[ -n "$1" ] && trap - "$1"; exit $build_bootstrap_trap_exit_code
@@ -487,6 +481,13 @@ main() {
 			build_package "$TERMUX_ARCH" "$package_name" || return $?
 			set -e
 		done
+
+		# output/ already contains the freshly built package archives and is
+		# writable by the builder. Keep the rootfs and temporary ZIP here so
+		# GitHub Actions can collect them even when a later step fails.
+		BOOTSTRAP_WORKDIR="${TERMUX_BUILT_DEBS_DIRECTORY}/.bootstrap-work"
+		mkdir -p "$BOOTSTRAP_WORKDIR"
+		BOOTSTRAP_TMPDIR=$(mktemp -d "${BOOTSTRAP_WORKDIR}/bootstrap-tmp.XXXXXXXX")
 
 		# Extract all debs.
 		extract_debs "$TERMUX_ARCH" || return $?

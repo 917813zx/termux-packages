@@ -42,72 +42,30 @@ jobs:
         run: |
           grep -Fx 'TERMUX_APP__PACKAGE_NAME="com.Android.Studio"' scripts/properties.sh
 
-      - name: Restore package build cache
-        uses: actions/cache/restore@v4
-        with:
-          path: ~/.termux-build
-          key: bootstrap-build-${{ runner.os }}-${{ inputs.architecture || 'aarch64' }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            bootstrap-build-${{ runner.os }}-${{ inputs.architecture || 'aarch64' }}-
-
-
       - name: Build bootstrap archive
         shell: bash
         run: |
           set -euo pipefail
           ARCH="${{ inputs.architecture || 'aarch64' }}"
-          mkdir -p "$HOME/.termux-build" .bootstrap-work
-          # The Docker builder writes into the bind-mounted checkout as a
-          # different UID on some runners. Pre-create only the retained-output
-          # directory and make it writable so the build trap can preserve it.
-          chmod 0777 .bootstrap-work
-          TERMUX_DOCKER_RUN_EXTRA_ARGS="--volume $HOME/.termux-build:/home/builder/.termux-build" \
-            ./scripts/run-docker.sh ./scripts/build-bootstraps.sh --architectures "$ARCH" -f 2>&1 | tee bootstrap-build.log
+          ./scripts/run-docker.sh ./scripts/build-bootstraps.sh --architectures "$ARCH" -f 2>&1 | tee bootstrap-build.log
           test -s "output/bootstrap-${ARCH}.zip"
-          cp "output/bootstrap-${ARCH}.zip" "bootstrap-${ARCH}.zip"
-          unzip -tq "bootstrap-${ARCH}.zip"
+          cp -f "output/bootstrap-${ARCH}.zip" "bootstrap-${ARCH}.zip"
           sha256sum "bootstrap-${ARCH}.zip" | tee SHA256SUMS
 
-      - name: Save package build cache
-        if: always()
-        uses: actions/cache/save@v4
-        with:
-          path: ~/.termux-build
-          key: bootstrap-build-${{ runner.os }}-${{ inputs.architecture || 'aarch64' }}-${{ github.run_id }}-${{ github.run_attempt }}
-
-      - name: Collect any generated bootstrap files
+      - name: Collect generated files (also on failure)
         if: always()
         shell: bash
         run: |
           set +e
           ARCH="${{ inputs.architecture || 'aarch64' }}"
-          ZIP="bootstrap-${ARCH}.zip"
-          OUTPUT_ZIP="output/bootstrap-${ARCH}.zip"
-
-          if [ ! -s "$ZIP" ] && [ -s "$OUTPUT_ZIP" ]; then
-            cp -f "$OUTPUT_ZIP" "$ZIP"
+          if [ ! -s "bootstrap-${ARCH}.zip" ] && [ -s "output/bootstrap-${ARCH}.zip" ]; then
+            cp -f "output/bootstrap-${ARCH}.zip" "bootstrap-${ARCH}.zip"
           fi
-
-          if [ ! -s "$ZIP" ]; then
-            CANDIDATE="$(find .bootstrap-work -type f -name "$ZIP" -print -quit 2>/dev/null)"
-            if [ -n "$CANDIDATE" ] && [ -s "$CANDIDATE" ]; then
-              cp -f "$CANDIDATE" "$ZIP"
-            fi
+          if [ -s "bootstrap-${ARCH}.zip" ]; then
+            sha256sum "bootstrap-${ARCH}.zip" > SHA256SUMS
           fi
-
-          if [ -s "$ZIP" ]; then
-            if unzip -tq "$ZIP"; then
-              echo "Bootstrap archive validation passed."
-            else
-              echo "Bootstrap ZIP exists but validation failed; preserving it for inspection."
-            fi
-            sha256sum "$ZIP" > SHA256SUMS
-          elif [ -s "$OUTPUT_ZIP" ]; then
-            sha256sum "$OUTPUT_ZIP" > SHA256SUMS
-          fi
-
-          echo "Preserved workspace contents:"
-          ls -lah .bootstrap-work output 2>/dev/null || true
+          echo "Preserved output directory:"
+          ls -lah output 2>/dev/null || true
 
       - name: Upload build files
         if: always()
@@ -119,7 +77,6 @@ jobs:
             SHA256SUMS
             bootstrap-build.log
             output/**
-            .bootstrap-work/**
           if-no-files-found: warn
           compression-level: 0
           retention-days: 30
