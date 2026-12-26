@@ -17,7 +17,11 @@ export TERMUX_SCRIPTDIR=$(realpath "$(dirname "$(realpath "$0")")/../")
 . "${TERMUX_SCRIPTDIR}"/scripts/properties.sh
 . "${TERMUX_SCRIPTDIR}"/scripts/build/termux_step_handle_buildarch.sh
 
-BOOTSTRAP_TMPDIR=$(mktemp -d "${TMPDIR:-/tmp}/bootstrap-tmp.XXXXXXXX")
+# Keep intermediate bootstrap files in the checked-out repository so CI can
+# upload and recover them even when a package build fails.
+BOOTSTRAP_WORKDIR="${BOOTSTRAP_WORKDIR:-${TERMUX_SCRIPTDIR}/.bootstrap-work}"
+mkdir -p "$BOOTSTRAP_WORKDIR"
+BOOTSTRAP_TMPDIR=$(mktemp -d "${BOOTSTRAP_WORKDIR}/bootstrap-tmp.XXXXXXXX")
 
 # By default, bootstrap archives are compatible with Android >=7.0
 # and <10.
@@ -271,8 +275,12 @@ build_bootstrap_trap() {
 	local build_bootstrap_trap_exit_code=$?
 	trap - EXIT
 
-	[ -h "$TERMUX_BUILT_PACKAGES_DIRECTORY" ] && rm -f "$TERMUX_BUILT_PACKAGES_DIRECTORY"
-	[ -d "$BOOTSTRAP_TMPDIR" ] && rm -rf "$BOOTSTRAP_TMPDIR"
+	# Do not delete any build data here. The rootfs, extracted packages, and
+	# temporary ZIP are intentionally retained for debugging/recovery.
+	echo "[*] Preserving bootstrap working directory: $BOOTSTRAP_TMPDIR"
+	if [ -h "$TERMUX_BUILT_PACKAGES_DIRECTORY" ]; then
+		echo "[*] Preserving built-packages symlink: $TERMUX_BUILT_PACKAGES_DIRECTORY"
+	fi
 
 	[ -n "$1" ] && trap - "$1"; exit $build_bootstrap_trap_exit_code
 

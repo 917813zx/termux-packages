@@ -42,28 +42,84 @@ jobs:
         run: |
           grep -Fx 'TERMUX_APP__PACKAGE_NAME="com.Android.Studio"' scripts/properties.sh
 
+      - name: Restore package build cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.termux-build
+          key: bootstrap-build-${{ runner.os }}-${{ inputs.architecture || 'aarch64' }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            bootstrap-build-${{ runner.os }}-${{ inputs.architecture || 'aarch64' }}-
+
+
       - name: Build bootstrap archive
         shell: bash
         run: |
           set -euo pipefail
           ARCH="${{ inputs.architecture || 'aarch64' }}"
-          ./scripts/run-docker.sh ./scripts/build-bootstraps.sh --architectures "$ARCH" -f 2>&1 | tee bootstrap-build.log
+          mkdir -p "$HOME/.termux-build"
+          TERMUX_DOCKER_RUN_EXTRA_ARGS="--volume $HOME/.termux-build:/home/builder/.termux-build" \
+            ./scripts/run-docker.sh ./scripts/build-bootstraps.sh --architectures "$ARCH" -f 2>&1 | tee bootstrap-build.log
           test -s "output/bootstrap-${ARCH}.zip"
           cp "output/bootstrap-${ARCH}.zip" "bootstrap-${ARCH}.zip"
           unzip -tq "bootstrap-${ARCH}.zip"
           sha256sum "bootstrap-${ARCH}.zip" | tee SHA256SUMS
 
+      - name: Save package build cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.termux-build
+          key: bootstrap-build-${{ runner.os }}-${{ inputs.architecture || 'aarch64' }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Collect any generated bootstrap files
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          ARCH="${{ inputs.architecture || 'aarch64' }}"
+          ZIP="bootstrap-${ARCH}.zip"
+          OUTPUT_ZIP="output/bootstrap-${ARCH}.zip"
+
+          if [ ! -s "$ZIP" ] && [ -s "$OUTPUT_ZIP" ]; then
+            cp -f "$OUTPUT_ZIP" "$ZIP"
+          fi
+
+          if [ ! -s "$ZIP" ]; then
+            CANDIDATE="$(find .bootstrap-work -type f -name "$ZIP" -print -quit 2>/dev/null)"
+            if [ -n "$CANDIDATE" ] && [ -s "$CANDIDATE" ]; then
+              cp -f "$CANDIDATE" "$ZIP"
+            fi
+          fi
+
+          if [ -s "$ZIP" ]; then
+            if unzip -tq "$ZIP"; then
+              echo "Bootstrap archive validation passed."
+            else
+              echo "Bootstrap ZIP exists but validation failed; preserving it for inspection."
+            fi
+            sha256sum "$ZIP" > SHA256SUMS
+          elif [ -s "$OUTPUT_ZIP" ]; then
+            sha256sum "$OUTPUT_ZIP" > SHA256SUMS
+          fi
+
+          echo "Preserved workspace contents:"
+          ls -lah .bootstrap-work output 2>/dev/null || true
+
       - name: Upload build files
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: android-studio-bootstrap-${{ inputs.architecture || 'aarch64' }}
+          name: android-studio-bootstrap-${{ inputs.architecture || 'aarch64' }}-${{ github.run_id }}
           path: |
             bootstrap-${{ inputs.architecture || 'aarch64' }}.zip
             SHA256SUMS
             bootstrap-build.log
-          if-no-files-found: error
+            output/**
+            .bootstrap-work/**
+          if-no-files-found: warn
           compression-level: 0
           retention-days: 30
+          include-hidden-files: true
 
       - name: Publish GitHub Release
         env:
